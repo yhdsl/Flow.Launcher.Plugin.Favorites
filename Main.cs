@@ -3,14 +3,20 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 
 namespace Flow.Launcher.Plugin.Favorites
 {
     public class Favorites : IPlugin, IReloadable, IContextMenu
     {
         List<Item> Items = new List<Item>();
+        IPublicAPI _api;
 
-        public void Init(PluginInitContext context) => ReloadData();
+        public void Init(PluginInitContext context)
+        {
+            _api = context.API;
+            ReloadData();
+        }
 
         public static string AssemblyDirectory { get; } = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         public static string DataDirectory { get; } = Path.Combine(AssemblyDirectory, @"..\..\");
@@ -61,7 +67,19 @@ namespace Flow.Launcher.Plugin.Favorites
             List<Result> results = new List<Result>();
             int score = int.MaxValue - 100000;
 
-            foreach (Item item in Item.Filter(Items, query.Search))
+            var items = Items;
+            string search = query.Search;
+            var matches = Item.Filter(items, search);
+
+            if (_api != null && !string.IsNullOrEmpty(search) && Regex.IsMatch(search, @"\A[A-Za-z]{2,}\z"))
+            {
+                foreach (Item item in items)
+                    if (!matches.Contains(item) && Regex.IsMatch(item.Name, @"[\u3400-\u4DBF\u4E00-\u9FFF]") &&
+                        _api.FuzzySearch(search, item.Name).Success)
+                        matches.Add(item);
+            }
+
+            foreach (Item item in matches)
             {
                 Item tempItem = item;
                 score -= 5;
